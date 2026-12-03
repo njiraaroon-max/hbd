@@ -961,31 +961,36 @@ function zoom(on){ const zm=$('#zm'), fin=$('#fin'); fin.classList.toggle('zoome
 /* ---------- blowing: the phone's microphone hears the breath (or, for a test, a finger held on the cake).
    Wind on a microphone is a loud rumble below ~250 Hz, where the music box and a singing voice have little, so only that band is read.
    A weak or short breath only bends the flames; a strong one puts them out one at a time, the nearest first. Nothing is recorded or sent. ---------- */
-let mic=null, hold=false, wnd=0, prog=0, nOut=0;
+let mic=null, hold=false, wnd=0, prog=0, nOut=0, blowT0=0, blowHint=false;
 const ORDER=[0,1,2,3,4], NEED=.7;                                       // candle 0 is the one right in front of her; about 0.45 s of full breath for each candle
 async function micStart(){ if(mic||!navigator.mediaDevices||!isSecureContext) return;
   try{ if(navigator.audioSession) navigator.audioSession.type='play-and-record';
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}});
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})      /* all processing off: a phone's voice mode treats a steady breath as noise and takes it out */;
     if(mbState!=='cake'){ stream.getTracks().forEach(t=>t.stop()); return; }
     const a=ac(), src=a.createMediaStreamSource(stream), an=a.createAnalyser(); an.fftSize=1024; an.smoothingTimeConstant=.35; an.minDecibels=-80; an.maxDecibels=-10; src.connect(an);
-    const bw=a.sampleRate/an.fftSize; mic={stream,an,d:new Uint8Array(an.frequencyBinCount),i0:Math.max(1,Math.ceil(60/bw)),i1:Math.floor(250/bw),lvl:0};
+    const bw=a.sampleRate/an.fftSize; mic={stream,an,d:new Uint8Array(an.frequencyBinCount),i0:Math.max(1,Math.ceil(60/bw)),i1:Math.floor(400/bw),lvl:0,fl:-1,n:0};
   }catch(e){ mic=null; micStop(); } }
 function micStop(){ if(mic){ mic.stream.getTracks().forEach(t=>t.stop()); mic=null; } try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} }
 function micWind(){ if(!mic) return 0; mic.an.getByteFrequencyData(mic.d); let v=0; for(let i=mic.i0;i<=mic.i1;i++) v+=mic.d[i];
-  mic.lvl=v/(mic.i1-mic.i0+1)/255; return Math.max(0,Math.min(1,(mic.lvl-.5)/.3)); }       // quiet room and talk stay under .5; breath on the microphone goes well above .8
+  const l=mic.lvl=v/(mic.i1-mic.i0+1)/255;                                                  // 60–400 Hz, where breath on a microphone is loudest
+  // every phone hears at its own level, so the breath is measured against the quiet of this room: the floor follows a falling level at once and a rising one very slowly
+  if(mic.n<25){ mic.n++; mic.fl=mic.fl<0?l:Math.min(mic.fl,l); return 0; }
+  mic.fl+=(l-mic.fl)*(l<mic.fl?.25:l-mic.fl<.05?.004:.00012); const f=Math.min(mic.fl,.5);       // while there is breath the floor all but stands still
+  return Math.max(0,Math.min(1,(l-f-.06)/.15),Math.min(1,(l-.5)/.3)); }                       // a little over the quiet (about 4 dB) starts to bend the flames; 15 dB over is a full breath
 function blowStep(dt){ const t=performance.now(), raw=Math.max(hold?1:0,micWind());
   wnd+=(raw-wnd)*Math.min(1,(raw>wnd?.3:.1)*dt);                                             // the breath builds fast and dies away a little slower
   momPose(wnd>.28?'blow':'wish'); famPose(wnd>.34);                                                           // her cheeks fill only while there is breath
   const br=$('#breath'), m=mom; br.style.opacity=Math.max(0,Math.min(1,(wnd-.25)*1.8));
   br.style.transform=`translate(${G.cx+m.f.line[0]*G.W}px,${G.cy+m.f.line[1]*G.ry*.6-m.h*.66*(.9+.1*m.f.line[1])}px)`;
-  if(wnd>.55) prog+=dt/60*(.6+wnd)/NEED; else prog=Math.max(0,prog-dt/60*1.3);            // too weak: the flame recovers
+  if(wnd>.4) prog+=dt/60*(.6+wnd)/NEED; else prog=Math.max(0,prog-dt/60*.45);             // too weak: the flame recovers, slowly
+  if(!blowT0) blowT0=t; if(!nOut&&!blowHint&&t-blowT0>8000&&location.hash!=='#mic'){ blowHint=true; sub.textContent=mic?'เป่าใกล้ ๆ ขอบล่างของมือถือ หรือแตะค้างที่เค้กก็ได้นะ':'แตะค้างไว้ที่เค้ก เพื่อช่วยหม่าม๊าเป่านะ'; }
   const cur=ORDER[nOut];
   cdls.forEach((c,i)=>{ if(c.out) return; const fl=c.el.firstChild.nextSibling, side=Math.cos(c.a)>.2?-1:Math.cos(c.a)<-.2?1:Math.sin(t/55)*.6, dying=i===cur?prog:0;
     const sx=(1+.06*Math.sin(t/90+i))*(1-.25*dying), sy=(1-.05*Math.sin(t/70+i*2))*(1-.4*wnd)*(1-.45*dying), sk=3*Math.sin(t/110+i*1.7)+side*wnd*(26+9*Math.sin(t/38+i*3));
     fl.style.transform=`scale(${sx},${sy}) skewX(${sk}deg)`; fl.style.opacity=1-.35*dying; });
   if(prog>=1){ prog=0; const c=cdls[cur]; c.out=true; c.el.classList.remove('lit','js'); c.el.classList.add('out'); const fl=c.el.firstChild.nextSibling; fl.style.transform=fl.style.opacity='';
     if(navigator.vibrate) navigator.vibrate(14); if(++nOut===cdls.length) allOut(); }
-  if(location.hash==='#mic') sub.textContent=mic?`ไมค์ ${mic.lvl.toFixed(2)} → ลม ${wnd.toFixed(2)}`:'ไม่มีไมค์ (แตะค้างที่เค้กแทน)';   // for tuning on a real phone
+  if(location.hash==='#mic') sub.textContent=mic?`ไมค์ ${mic.lvl.toFixed(2)} · เงียบ ${Math.max(0,mic.fl).toFixed(2)} → ลม ${wnd.toFixed(2)}`:'ไม่มีไมค์ (แตะค้างที่เค้กแทน)';   // for tuning on a real phone
 }
 function allOut(){                                                      // every flame is out: one beat of darkness, then the lights
   if(mbState!=='cake') return; mbState='blown'; canBlow=false; hold=false; micStop(); $('#breath').style.opacity=0;
@@ -1010,7 +1015,7 @@ function walkIn(){                                                     // No. 2 
     const r=bros.getBoundingClientRect(), pr=phone.getBoundingClientRect(); burst(r.left-pr.left+r.width/2, r.top-pr.top+r.height*.35, .3); },320); }).catch(()=>{});
 }
 
-function resetMB(){ mbStop(); micStop(); hold=false; wnd=prog=nOut=0; wound=wAcc=wTap=0; wDrag=null; wz.classList.remove('w','off'); wring.style.strokeDashoffset=289; zoom(false); $('#breath').style.opacity=0;
+function resetMB(){ mbStop(); micStop(); hold=false; wnd=prog=nOut=0; blowT0=0; blowHint=false; wound=wAcc=wTap=0; wDrag=null; wz.classList.remove('w','off'); wring.style.strokeDashoffset=289; zoom(false); $('#breath').style.opacity=0;
   mbState='idle'; canBlow=false; om=omT=keyV=0; th=-.5; keyPh=0; mb.classList.remove('busy','cakeon'); scroll.classList.remove('dark','pitch'); bros.classList.remove('walk','hop'); brosFrame(0); momPose(); famPose(false); $('#mute').classList.remove('on');
   cdls.forEach(c=>{ c.up=0; c.out=false; c.el.classList.remove('lit','out','js'); const fl=c.el.firstChild.nextSibling; fl.style.transform=fl.style.opacity=''; }); $('#wish').classList.remove('in'); $('#wish').classList.add('gone'); sub.textContent=CARD.boxHint; $('#finL').textContent='One more thing'; $('#finH').textContent=CARD.boxTitle;
   $('#bCake').classList.remove('on','gone'); layoutMB(); }
