@@ -610,21 +610,23 @@ function bgCheck(){ if(!AC) return;                                     // it pl
   bgPlay(scroll.classList.contains('open')&&mbState==='idle'&&fr.top-pr.top>pr.height*.72); }
 document.addEventListener('visibilitychange',()=>{ if(!AC) return; if(document.hidden) AC.suspend(); else if(opened) AC.resume(); });
 
-/* ---------- music box: Pachelbel's Canon in D (public domain), one chord per beat ----------
-   Modelled on a small 18-note comb movement: a narrow, high range (D4-A6), every note a plucked steel tooth
-   (a pure fundamental that rings on, a short inharmonic 'tink', a tiny click from the pin), teeth that are
-   never perfectly in tune, a tooth that is damped when it is plucked again, a cylinder that does not turn
-   perfectly evenly, and a small wooden box that gives no bass. No echo, no pads, nothing else. */
+/* ---------- music box: Pachelbel's Canon (public domain), the way his own wooden music box plays it ----------
+   Taken down from two clips of the real box (2026-12-04): key of F, about 12 cents sharp, sixteenths of 0.166 s (a chord every 1.33 s),
+   teeth C5 F5 A5 Bb5 C6 D6 E6 F6 G6 A6 Bb6 C7. Chords 1-8 are the run of sixteenths heard in the clips, note for note.
+   Chords 9-16 (the slow theme) are filled in: the clips end on their first chord (F6 + A5 + F5).
+   Each note is a plucked steel tooth (a pure fundamental that rings on for a second or two, a faint overtone, a tiny click from the pin),
+   teeth that are never perfectly in tune, a tooth that is damped when it is plucked again, a cylinder that does not turn perfectly evenly,
+   and a small wooden box that gives no bass. When the spring is nearly spent the cylinder slows, unevenly, and stops. */
 const NOTE=n=>{ const m=/^([A-G])(#?)(\d)$/.exec(n); return 440*Math.pow(2,(12*(+m[3]+1)+{C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]+(m[2]?1:0)-69)/12); };
-const ARP=['D4 F#4 A4 F#4','A4 C#5 E5 C#5','B4 D5 F#5 D5','F#4 A4 C#5 A4','G4 B4 D5 B4','D4 F#4 A4 F#4','G4 B4 D5 B4','A4 C#5 E5 C#5'].map(s=>s.split(' '));
-const SONG=[
-  'F#6|E6|D6|C#6|B5|A5|B5|C#6',
-  'F#6+D6|E6+C#6|D6+B5|C#6+A5|B5+G5|A5+F#5|B5+G5|C#6+E5',
-  'D5 F#5|A5 G5|F#5 D5|F#5 E5|D5 B4|D5 A5|G5 B5|A5 G5|F#5 D5|E5 C#6|D6 F#6|A6 A5|B5 G5|A5 F#5|D5 D6|D6 C#6',
-  'A6 F#6 G6|A6 F#6 G6|A6 A5 B5 C#6|D6 E6 F#6 G6|F#6 D6 E6|F#6 F#5 G5|A5 B5 A5 G5|A5 F#5 G5 A5|G5 B5 A5|G5 F#5 E5|F#5 E5 D5 E5|F#5 G5 A5 B5|G5 B5 A5|B5 C#6 D6|A5 B5 C#6 D6|E6 F#6 G6 A6'
-].flatMap(s=>s.split('|').map(c=>c.trim().split(' ')));
-const SLOT={1:[0],2:[0,2],3:[0,2,3],4:[0,1,2,3]}, STEP=.375;        // a sixteenth; one chord = 1.5 s (40 beats a minute)
-let mbBus=null, mbTimer=null, mbPos=0, mbNext=0, mbOn=false, mbClick=null, TUNE={}, RING={};
+const SONG=[                                                            // one string a chord, eight sixteenths each; + = together, ~ = soft, - = nothing
+  'C7+A6+F5 - A6 A#6 C7 - A6 A#6', 'C5+C7 C6 D6 E6 F6 G6 A6 A#6', 'A6+D6+F5 - F6 G6 A6 - A5 A#5', 'C6+C5 D6 C7 A#6 C7 F6 E6 F6',
+  'D6+A#5 - F6 E6 D6 - C6 A#5', 'C7+F5 A#6 A6 A#6 C7 D6 E6 F6', 'D6+A#5 - F6 E6 F6 - E6 D6', 'E6+C5 F6 G6 F6 E6 - D6 E6',
+  'F6+A5+F5 - - - ~C6 - - -', 'E6+C5 - - - ~C6 - - -', 'D6+F5 - - - ~A5 - - -', 'C6+C5 - - - ~A5 - - -',
+  'A#5+F5 - - - ~D6 - - -', 'A5+F5 - - - ~C6 - - -', 'A#5+F5 - - - ~D6 - - -', 'C6+C5 - - - ~E6 - ~G6 -'
+].map(c=>c.split(' '));
+const STEP=.166, SHARP=Math.pow(2,.12/12), MB_RUN=80;                   // a sixteenth (s); the box's own tuning; how long a full winding plays (s)
+const LVL={C5:1,F5:.62,A5:.6,'A#5':.66,C6:.6,D6:.7,E6:.76,F6:.76,G6:1,A6:.92,'A#6':.8,C7:.95};      // how loud each tooth of his box sounds
+let mbBus=null, mbTimer=null, mbPos=0, mbNext=0, mbOn=false, mbClick=null, TUNE={}, RING={}, mbDown=null, mbT0=0;
 function mbBuild(a,out){                                                // the wooden box: no bass, a woody peak, a little air
   const bus=a.createGain(), hp=a.createBiquadFilter(), p1=a.createBiquadFilter(), p2=a.createBiquadFilter(), lp=a.createBiquadFilter();
   hp.type='highpass'; hp.frequency.value=230; hp.Q.value=.6; p1.type='peaking'; p1.frequency.value=1150; p1.Q.value=1.1; p1.gain.value=3.5;
@@ -637,25 +639,29 @@ function mbBuild(a,out){                                                // the w
   TUNE={}; RING={}; return bus; }
 function tine(name,t,vel){ const a=AC;
   if(!(name in TUNE)) TUNE[name]=(Math.random()-.5)*8;                   // each tooth is a few cents off, always the same way
-  const f=NOTE(name)*Math.pow(2,TUNE[name]/1200), v=vel*(.86+Math.random()*.28), ring=Math.max(.9,3.2-1.1*Math.log2(f/400));
+  const f=NOTE(name)*SHARP*Math.pow(2,TUNE[name]/1200), v=vel*(.86+Math.random()*.28), ring=Math.max(2,3.4-.5*Math.log2(f/500));      // measured on his box: about 1.5-3 s to die away
   const out=a.createGain(); out.connect(mbBus);
   if(RING[name]) RING[name].gain.setTargetAtTime(0,Math.max(a.currentTime,t-.016),.006);   // the damper stops a tooth before it is plucked again
   RING[name]=out;
   const part=(mult,amp,dur)=>{ if(f*mult>15000) return; const o=a.createOscillator(), g=a.createGain(); o.frequency.value=f*mult;
     g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(amp*v,t+.002); g.gain.exponentialRampToValueAtTime(.0001,t+dur); o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+.05); };
-  part(1,.2,ring); part(2.003,.03,ring*.3); part(6.27,.05,.13);          // 6.27 = second bending mode of a clamped steel tooth
+  part(1,.17,ring); part(2.003,.02,ring*.35); part(6.27,.02,.1);          // 6.27 = second bending mode of a clamped steel tooth
   const s=a.createBufferSource(), sf=a.createBiquadFilter(), sg=a.createGain(); s.buffer=mbClick; sf.type='highpass'; sf.frequency.value=2600;
   sg.gain.setValueAtTime(.05*v,t); sg.gain.exponentialRampToValueAtTime(.0001,t+.014); s.connect(sf); sf.connect(sg); sg.connect(out); s.start(t); }
-function mbNotes(pos,t){ const ci=Math.floor(pos/4)%SONG.length, s=pos%4, mel=SONG[ci], i=SLOT[mel.length].indexOf(s);
-  if(i>-1) mel[i].split('+').forEach((n,j)=>tine(n,t+j*.016,j?.62:1));
-  if(mel.length<3||s%2===0) tine(ARP[ci%8][s],t+.004,s===0?.56:.36); }
-function mbTick(){ while(mbNext<AC.currentTime+.4){ mbNotes(mbPos,mbNext);
-    mbNext+=STEP*(1+.018*Math.sin(mbPos/23)+(Math.random()-.5)*.03); mbPos++; } }
-function mbStart(){ const a=ac(); if(!a||mbOn) return; mbOn=true;
+function mbNotes(pos,t,k){ const c=SONG[Math.floor(pos/8)%SONG.length][pos%8]; if(c==='-') return;
+  c.split('+').forEach((n,j)=>{ const soft=n[0]==='~'; if(soft) n=n.slice(1); tine(n,t+j*.012,(j?.7:1)*(soft?.6:1)*(LVL[n]||.7)*k); }); }
+function mbTick(){ const a=AC; while(mbOn&&mbNext<a.currentTime+.4){ let k=1, u=0;
+    if(!mbDown&&mbState==='playing'&&mbNext-mbT0>MB_RUN) mbDown={t0:mbNext,dur:6.5};          // the spring is nearly spent
+    if(mbDown){ u=(mbNext-mbDown.t0)/mbDown.dur; if(u>=1){ mbEnd(); return; } k=1+1.3*u*u+.4*u*Math.random(); }      // slower and slower, and not evenly, as on the clip of his box
+    mbNotes(mbPos,mbNext,1-.25*u);
+    mbNext+=STEP*k*(1+.018*Math.sin(mbPos/23)+(Math.random()-.5)*.03); mbPos++; } }
+function mbStart(){ const a=ac(); if(!a||mbOn) return; mbOn=true; mbDown=null;
   if(!mbBus) mbBus=mbBuild(a,MASTER);
   mbBus.gain.cancelScheduledValues(a.currentTime); mbBus.gain.setValueAtTime(.95,a.currentTime);
-  mbPos=0; mbNext=a.currentTime+.15; mbTick(); mbTimer=setInterval(mbTick,90); }
-function mbStop(){ if(!mbOn) return; mbOn=false; clearInterval(mbTimer); if(mbBus) mbBus.gain.setTargetAtTime(0,AC.currentTime,.2); }
+  mbPos=0; mbT0=mbNext=a.currentTime+.15; mbTick(); mbTimer=setInterval(mbTick,90); }
+function mbStop(){ mbDown=null; if(!mbOn) return; mbOn=false; clearInterval(mbTimer); if(mbBus) mbBus.gain.setTargetAtTime(0,AC.currentTime,.2); }
+function mbRunDown(dur=6.5){ if(mbOn&&!mbDown) mbDown={t0:Math.max(mbNext,AC.currentTime),dur}; }      // let the spring run out from here
+function mbEnd(){ mbOn=false; clearInterval(mbTimer); mbDown=null; later(mbSpent,500); }                  // the last teeth ring on by themselves
 
 /* ---------- particles ---------- */
 const cv=$('#fx'), cx=cv.getContext('2d'); let W=0,H=0,DPR=1, P=[], ambient=false, lastT=0, spawnAcc=0;
@@ -959,24 +965,24 @@ function place(){ if(!G) return; const t=performance.now();
   keyTurn();
 }
 function spin(now,dt){ if(!G||(mbState==='idle'&&!keyV)) return;
-  om+=(omT-om)*.03*dt; th+=om*dt/60; const ck=mb.classList.contains('cakeon'); G.ry+=((ck?G.ryC:G.ryB)-G.ry)*.04*dt; G.h+=((ck?0:G.hB)-G.h)*.04*dt; G.line=Math.max(0,Math.min(1,G.line+(ck?1:-1)*dt/110)); keyPh+=keyV*dt/60; place(); if(mbState==='cake'&&canBlow) blowStep(dt); }
+  mbSpin(); om+=(omT-om)*.03*dt; th+=om*dt/60; const ck=mb.classList.contains('cakeon'); G.ry+=((ck?G.ryC:G.ryB)-G.ry)*.04*dt; G.h+=((ck?0:G.hB)-G.h)*.04*dt; G.line=Math.max(0,Math.min(1,G.line+(ck?1:-1)*dt/110)); keyPh+=keyV*dt/60; place(); if(mbState==='cake'&&canBlow) blowStep(dt); }
 addEventListener('resize',layoutMB); baseEl.addEventListener('load',layoutMB); new ResizeObserver(layoutMB).observe(mb);
 const mid=(fy=.6)=>{ const r=mb.getBoundingClientRect(), pr=phone.getBoundingClientRect(); return [r.left-pr.left+r.width/2, r.top-pr.top+r.height*fy]; };
 
 /* a small tick in the hand. Android: the vibration motor. iPhone has no vibration for web pages, but Safari gives its own tick when a switch control is toggled, so a hidden one is toggled */
 let hapEl=null;
-function haptic(ms=9){ try{ if(navigator.vibrate){ navigator.vibrate(ms); return; } }catch(e){}
-  try{ if(!hapEl){ hapEl=document.createElement('label'); hapEl.setAttribute('aria-hidden','true'); hapEl.style.display='none'; const i=document.createElement('input'); i.type='checkbox'; i.setAttribute('switch',''); hapEl.appendChild(i); document.body.appendChild(hapEl); } hapEl.click(); }catch(e){} }
+function haptic(ms=9,n=1){ try{ if(navigator.vibrate){ navigator.vibrate(ms); return; } }catch(e){}      // iPhone has no strength to set: its one light tick is given n times in a row instead
+  try{ if(!hapEl){ hapEl=document.createElement('label'); hapEl.setAttribute('aria-hidden','true'); hapEl.style.display='none'; const i=document.createElement('input'); i.type='checkbox'; i.setAttribute('switch',''); hapEl.appendChild(i); document.body.appendChild(hapEl); } hapEl.click(); for(let i=1;i<n;i++) setTimeout(()=>{ try{ hapEl.click(); }catch(e){} },i*36); }catch(e){} }
 /* winding: WNEED cqw of finger travel downwards winds the spring fully (about three strokes), one ratchet click every WCLK cqw. The spring holds between strokes. A tap gives one small turn */
 const WNEED=120, WCLK=5; let wound=0, wAcc=0, wDrag=null, wTap=0, wMoved=false, wLock=0;
 function windBy(d){ if(mbState!=='idle'||d<=0) return;
   if(!wound){ ac(); bgPlay(false); mb.classList.add('busy'); wz.classList.add('w'); }
   wound=Math.min(1,wound+d/WNEED); wAcc+=d; keyPh+=d/9; keyTurn();
-  while(wAcc>=WCLK){ wAcc-=WCLK; noise(0,.05,.15,2600,1800,'highpass',1.2); tone(190+wound*90,0,.06,.045,'square'); haptic(9); }
+  while(wAcc>=WCLK){ wAcc-=WCLK; noise(0,.05,.15,2600,1800,'highpass',1.2); tone(190+wound*90,0,.06,.045,'square'); haptic(20,2); }
   wring.style.strokeDashoffset=(289*(1-wound)).toFixed(1); sub.textContent='แกร๊ก แกร๊ก แกร๊ก…';
   if(wound>=1) windDone(); }
-function windDone(){ haptic(22); mbState='winding'; wz.classList.add('off'); wDrag=null; wTap=0; wLock=performance.now()+1600; tone(330,.02,.12,.05,'triangle');
-  later(()=>{ mbState='playing'; keyV=-1.1; omT=.52; mbStart(); $('#mute').classList.add('on'); sub.textContent='♪ Canon in D';
+function windDone(){ haptic(70,5); mbState='winding'; wz.classList.add('off'); wDrag=null; wTap=0; wLock=performance.now()+1600; tone(330,.02,.12,.05,'triangle');
+  later(()=>{ mbState='playing'; mbPlayed=true; keyV=-1.1; omT=.52; mbStart(); $('#mute').classList.add('on'); sub.textContent='♪ Canon in D';
     later(()=>{ if(mbState==='playing') $('#bCake').classList.add('on'); },6500); },420); }
 function windTap(){ if(mbState!=='idle') return; wTap+=13; (function st(){ const d=Math.min(wTap,1.7); wTap-=d; windBy(d); if(wTap>.01&&mbState==='idle') requestAnimationFrame(st); else if(mbState==='idle'&&wound<1) sub.textContent='ลากนิ้วลงที่กุญแจ ไขต่ออีกนิดนะ'; })(); }
 wz.addEventListener('pointerdown',e=>{ if(mbState!=='idle') return; wDrag={id:e.pointerId,y:e.clientY,d:0}; wMoved=false; try{ wz.setPointerCapture(e.pointerId); }catch(x){} });
@@ -985,8 +991,13 @@ wz.addEventListener('pointermove',e=>{ if(!wDrag||e.pointerId!==wDrag.id) return
 wz.addEventListener('wheel',e=>{ if(mbState!=='idle'&&performance.now()>wLock) return; e.preventDefault(); if(mbState==='idle'&&e.deltaY>0) windBy(Math.min(10,e.deltaY*(e.deltaMode?16:1)/(phone.clientWidth/100)*.45)); },{passive:false});
 wz.addEventListener('touchmove',e=>{ if(mbState==='idle'||wDrag) e.preventDefault(); },{passive:false});
 ['pointerup','pointercancel'].forEach(k=>wz.addEventListener(k,e=>{ if(!wDrag||e.pointerId!==wDrag.id) return; wDrag=null; if(mbState==='idle'&&wound>0&&wound<1) sub.textContent='อีกนิดนึง ไขต่อเลย'; }));
+let mbPlayed=false;
+function mbSpin(){ if(!mbDown||mbState!=='playing') return;             // the figures and the key slow down with the tune
+  const u=Math.max(0,Math.min(1,(AC.currentTime-mbDown.t0)/mbDown.dur)), k=(1-u*u*u)/(1+1.3*u*u); omT=.52*k; keyV=-1.1*k; }
+function mbSpent(){ if(mbState!=='playing') return;                      // run out while it is still a music box: it can be wound again
+  mbState='idle'; omT=keyV=0; wound=wAcc=wTap=0; wDrag=null; wz.classList.remove('w','off'); wring.style.strokeDashoffset=289; mb.classList.remove('busy'); sub.textContent='ลานหมดแล้ว ไขลานอีกรอบได้นะ'; }
 function toCake(){
-  if(mbState!=='playing') return; mbState='cake'; canBlow=false; omT=0; micStart();          // asked for here, inside the tap, so the phone may show its microphone prompt
+  if(mbState!=='playing'&&!(mbState==='idle'&&mbPlayed)) return; wz.classList.add('off'); wDrag=null; mbState='cake'; canBlow=false; omT=0; micStart();          // asked for here, inside the tap, so the phone may show its microphone prompt
   later(()=>{ if(mbState==='cake') momPose('wish'); },2100); $('#bCake').classList.remove('on'); later(()=>$('#bCake').classList.add('gone'),500);
   burst(...mid(.6),.5);
   mb.classList.add('cakeon'); keyV=0; A(keyEl,[{opacity:1},{opacity:0}],{duration:500}); sub.textContent='ปิดไฟแล้วนะ หลับตาอธิษฐานเลย'; later(()=>{ scroll.classList.add('dark'); ambient=false; },450); $('#finL').textContent='Make a wish'; $('#finH').textContent=CARD.cakeTitle;
@@ -1044,7 +1055,7 @@ function allOut(){                                                      // every
   later(()=>{ scroll.classList.remove('dark','pitch'); zoom(false); momPose(); famPose(false); wnd=0; ambient=2; sub.textContent='เย้ ขอให้สมหวังทุกข้อเลยนะ'; burst(...mid(.45),1.2); const w=$('#wish'); w.classList.remove('gone'); void w.offsetWidth; w.classList.add('in');
     const bh=bros.offsetHeight;
     later(()=>scroll.scrollTo({top:$('#fin').offsetTop+w.offsetTop-bh-(phone.clientHeight-w.offsetHeight-bh)/2,behavior:'smooth'}),1500);
-    later(walkIn,2900); },1500);
+    later(walkIn,2900); later(()=>mbRunDown(7),20000); },1500);      // and at the very end the spring runs out
 }
 const brosF=[...bros.querySelectorAll('img')], WALK=[0,1,2,1];          // step, passing, opposite step, passing
 function brosFrame(i){ brosF.forEach((e,j)=>e.classList.toggle('on',j===i)); }
@@ -1061,7 +1072,7 @@ function walkIn(){                                                     // No. 2 
     const r=bros.getBoundingClientRect(), pr=phone.getBoundingClientRect(); burst(r.left-pr.left+r.width/2, r.top-pr.top+r.height*.35, .3); },320); }).catch(()=>{});
 }
 
-function resetMB(){ mbStop(); micStop(); hold=false; wnd=prog=nOut=0; blowT0=0; blowHint=false; wound=wAcc=wTap=0; wDrag=null; wz.classList.remove('w','off'); wring.style.strokeDashoffset=289; zoom(false); $('#breath').style.opacity=0;
+function resetMB(){ mbStop(); mbPlayed=false; micStop(); hold=false; wnd=prog=nOut=0; blowT0=0; blowHint=false; wound=wAcc=wTap=0; wDrag=null; wz.classList.remove('w','off'); wring.style.strokeDashoffset=289; zoom(false); $('#breath').style.opacity=0;
   mbState='idle'; canBlow=false; om=omT=keyV=0; th=-.5; keyPh=0; mb.classList.remove('busy','cakeon'); scroll.classList.remove('dark','pitch'); bros.classList.remove('walk','hop'); brosFrame(0); momPose(); famPose(false); $('#mute').classList.remove('on');
   cdls.forEach(c=>{ c.up=0; c.out=false; c.el.classList.remove('lit','out','js'); const fl=c.el.firstChild.nextSibling; fl.style.transform=fl.style.opacity=''; }); $('#wish').classList.remove('in'); $('#wish').classList.add('gone'); sub.textContent=CARD.boxHint; $('#finL').textContent='One more thing'; $('#finH').textContent=CARD.boxTitle;
   $('#bCake').classList.remove('on','gone'); layoutMB(); }
