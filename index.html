@@ -78,7 +78,7 @@ section{position:relative;width:100%}
 .to{font-family:var(--serif);font-weight:500;font-size:8.4cqw;letter-spacing:-.01em;color:var(--deep)}
 .msg{font-size:4.2cqw;font-weight:400;line-height:1.75;color:var(--soft);margin-top:2.6cqh}
 .sign{font-family:var(--serif);font-style:italic;font-size:4.6cqw;color:var(--rose);margin-top:1.6cqh}
-/* the cover opens on the last seconds of the day before: the clock runs to midnight, the day turns over and so does her age; only then the greeting comes up */
+/* the cover opens on the last seconds before 11:11 on her birthday: the clock runs up to it and her age turns over (25th to 26th); only then the greeting comes up */
 .cd{position:relative}
 .cd .age{position:absolute;left:0;right:0;bottom:calc(100% + 1cqw);display:flex;justify-content:center;font-family:var(--serif);font-style:italic;font-weight:300;font-size:18cqw;line-height:1.1;color:#c49a57;text-shadow:0 .5cqw 1.4cqw rgba(160,110,50,.22);font-variation-settings:"opsz" 144}
 .cd .lbl{display:flex;justify-content:center;align-items:flex-start;line-height:1.2;white-space:nowrap}
@@ -87,7 +87,8 @@ section{position:relative;width:100%}
 .cd .lbl .roll{height:1.2em;line-height:1.2}
 .roll>span{display:block;transition:transform 1.1s cubic-bezier(.5,0,.2,1.2)}
 .roll i{display:block;font-style:inherit;height:1.1em}.cd .lbl .roll i{height:1.2em}
-.cd.mid .roll>span{transform:translateY(-50%)}
+.cd.mid .roll:not(.still)>span{transform:translateY(-50%)}
+.cd .age sup{align-self:flex-start;margin:.42em 0 0 .08em;font-size:.34em;line-height:1;font-style:italic;font-weight:400;letter-spacing:.02em}
 .cd.mid .age{animation:agepop 1.2s var(--ease-out)}
 @keyframes agepop{0%{transform:none}35%{transform:scale(1.16)}100%{transform:none}}
 .clk{display:block;max-width:34cqw;overflow:hidden;transition:max-width .9s ease .1s,opacity .6s ease}
@@ -372,8 +373,8 @@ figure.ph.last{margin-bottom:9cqh}
       <div class="d bear pop gr" style="--d:.9"><img data-a="bear" alt=""></div>
       <div class="inner">
         <div class="cd a" style="--d:.2" id="cd">
-          <div class="age" aria-hidden="true"><span id="ageA"></span><span class="roll"><span><i id="ageB0"></i><i id="ageB1"></i></span></span></div>
-          <div class="lbl"><span class="roll"><span><i id="day0"></i><i id="day1"></i></span></span><span id="mon"></span><span class="clk"><b id="clk">23:59:57</b></span></div>
+          <div class="age" aria-hidden="true"><span id="ageA"></span><span class="roll"><span><i id="ageB0"></i><i id="ageB1"></i></span></span><sup id="ageS"></sup></div>
+          <div class="lbl"><span class="roll" id="dayR"><span><i id="day0"></i><i id="day1"></i></span></span><span id="mon"></span><span class="clk"><b id="clk"></b></span></div>
         </div>
         <h1 class="hb"><span class="ln"><span style="--d:3.95">Happy</span></span><span class="ln"><span style="--d:4.12">Birthday</span></span></h1>
         <div class="to a" style="--d:4.9" data-k="to"></div>
@@ -440,7 +441,7 @@ figure.ph.last{margin-bottom:9cqh}
 const CARD = {
   tagTo: 'For My Baby Opal',
   date:  '4 December',
-  dayFrom: 3, dayTo: 4, month: 'December', ageFrom: 25, ageTo: 26,      // the cover counts the last seconds of the day before, then both turn over
+  dayFrom: 4, dayTo: 4, month: 'December', ageFrom: 25, ageTo: 26, ageSuffix: 'th', at: '11:11',      // the cover counts the last seconds up to this time of day, then her age turns over (the day rolls too if dayFrom differs)
   to:    'My Baby Opal',
   line:  'ขอบคุณที่เกิดมา<br>และมาอยู่ข้าง ๆ กันนะ',
   from:  '— Papa Nut',
@@ -751,11 +752,13 @@ function openGift(){
   A(scroll,[{opacity:0,transform:'scale(1.06)',borderRadius:'0'},{opacity:1,transform:'none',borderRadius:'0'}],{duration:1200,delay:T,easing:'ease-out'}).finished.then(arrive);
 }
 { const a=String(CARD.ageFrom), b=String(CARD.ageTo); $('#ageA').textContent=b.slice(0,-1); $('#ageB0').textContent=a.slice(-1); $('#ageB1').textContent=b.slice(-1);
-  $('#day0').textContent=CARD.dayFrom; $('#day1').textContent=CARD.dayTo; $('#mon').textContent=CARD.month; }
-function cdRun(){ const c=$('#cd'), k=$('#clk'); c.classList.remove('mid','done'); k.textContent='23:59:57';
-  if(reduce){ c.classList.add('mid','done'); return; }
-  [[1400,'23:59:58'],[2400,'23:59:59']].forEach(([t,x])=>later(()=>{ k.textContent=x; tone(1560,0,.05,.035,'sine'); },t)); later(()=>tone(1560,0,.05,.035,'sine'),400);
-  later(()=>{ k.textContent='00:00:00'; c.classList.add('mid'); tone(1047,0,.5,.05,'sine'); tone(1568,.14,.7,.045,'sine');      // midnight: the day and her age turn over together
+  $('#day0').textContent=CARD.dayFrom; $('#day1').textContent=CARD.dayTo; $('#mon').textContent=CARD.month; $('#ageS').textContent=CARD.ageSuffix||'';
+  $('#dayR').classList.toggle('still',CARD.dayFrom===CARD.dayTo); }
+const CLK=(()=>{ const [h,m]=CARD.at.split(':').map(Number), t=h*3600+m*60, f=x=>{ x=(x+86400)%86400; return [x/3600|0,(x/60|0)%60,x%60].map(v=>String(v).padStart(2,'0')).join(':'); }; return [f(t-3),f(t-2),f(t-1),f(t)]; })();      // the three seconds before, and the time itself
+function cdRun(){ const c=$('#cd'), k=$('#clk'); c.classList.remove('mid','done'); k.textContent=CLK[0];
+  if(reduce){ k.textContent=CLK[3]; c.classList.add('mid','done'); return; }
+  [[1400,CLK[1]],[2400,CLK[2]]].forEach(([t,x])=>later(()=>{ k.textContent=x; tone(1560,0,.05,.035,'sine'); },t)); later(()=>tone(1560,0,.05,.035,'sine'),400);
+  later(()=>{ k.textContent=CLK[3]; c.classList.add('mid'); tone(1047,0,.5,.05,'sine'); tone(1568,.14,.7,.045,'sine');      // the moment: her age turns over
     const r=$('.cd .age').getBoundingClientRect(), q=phone.getBoundingClientRect(); glint(r.left-q.left+r.width/2,r.top-q.top+r.height/2,30,2.4); },3400);
   later(()=>c.classList.add('done'),5300); }
 function arrive(){
